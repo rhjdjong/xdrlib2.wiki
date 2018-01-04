@@ -75,10 +75,17 @@ _e_&#8239;=_q_&#8239;+&#8239;_b_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1&#8239;&
 The code to achieve this looks like:
 
     signbit = 1 if math.copysign(1, x) < 0 else 0
-    m, p = math.frexp(x)
-    m = abs(m)
-    fraction = int((2*m-1) * 2**fraction_size)
-    exponent = 2**(exponent_size - 1) + p - 2
+    if math.isinf(x):
+        # handle infinite value
+    elif math.isnan(x):
+        # handle NaN value
+    elif x == 0.0:
+        fraction, exponent = 0, 0
+    else:
+        m, p = math.frexp(x)
+        m = abs(m)
+        fraction = int((2*m-1) * 2**fraction_size)
+        exponent = 2**(exponent_size - 1) + p - 2
     number = (signbit << (fraction_size + exponent_size) |
               exponent << fraction_size |
               fraction)
@@ -128,6 +135,7 @@ no implied 1 before the _fraction_,
 the value is given by (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_b_&#8239;&plus;&#8239;1&#8239;&minus;&#8239;_F_</sup>),
 and various encoding for error situtations (NaN values).
 
+### Overflow and sub-normal numbers
 Overflow and sub-normal numbers are easy to handle:
 since the precision of standard Python floats
 is less than the precision offered by quadruple precision numbers,
@@ -139,6 +147,72 @@ The encoding is simple for these cases:
 the _signbit_ is copied from the Python value,
 the _exponent_ is set to its maximum value,
 and the _fraction_ is set to 0.
+
+    if math.isinf(x):
+        packed_value_quadruple = (signbit << 127 | 32767 << 112)
+
+### NaN values
+NaN values are encoded with the maximum value for _exponent_,
+and with a non-zero _fraction_.
+The `math.copysign()` function works to extract the NaN's _signbit_,
+but there appears to be no python function that reveals
+internal bit values for the _fraction_ of a NaN value.
+The only feasible approach seems to be to pack the NaN value
+with the `struct` module, and parse the resulting `bytes` value
+to get the _fraction_.
+This value is then extended with 60 zero bits to get the
+correct _fraction_ length for a quadruple precision value.
+
+    if math.isnan(x):
+        packed_double = struct.pack('>d', x)
+        fraction = packed_double & ((1<<52)-1)
+        packed_quadruple = (signbit << 127 | 32767 << 112 | fraction << 112)
+
+## Combining it all
+The complete code for packing a Python floating point value
+into a quadruple precision representation looks as follows:
+
+    signbit = 1 if math.copysign(1, x) < 0 else 0
+
+    if math.isinf(x):
+        exponent = 32767                        # 2**15 - 1
+        fraction = 0
+    elif math.isnan(x):
+        exponent = 32767                        # 2**15 -1
+        packed_double = struct.pack('>d', x)
+        fraction = packed_double & ((1<<52)-1)  # last 52 bits
+    elif x == 0.0:
+        fraction, exponent = 0, 0
+    else:
+        m, p = math.frexp(x)
+        m = abs(m)
+        fraction = int((2*m-1) * 2**112
+        exponent = p + 16382                     # p + 2**14 - 2
+
+    number = (signbit << 127 | exponent << 112 | fraction)
+    packed_value_quadruple = number.to_bytes(16, 'big')
+
+
+#Unpacking
+Unpacking a quadruple precision floating point value is in principle the reverse operation of packing.
+There are however some additional corner cases that must be taken care of.
+
+## NaN values
+If a quadruple precision NaN value has only a non-zero bit in the trailing 60 bits of its _fraction_,
+then the conversion to a standard Python float cannot be done by truncating the _fraction_.
+Since it is unlikely that this situation will happen in real life,
+I choose a pragmatic solution here:
+if this situation arises, all leading bits (except the first bit) of the _fraction_ are set to 1.
+The exception for the first bit of the _fraction_ is made to keep the distinction between
+signaling and quiet NaN values.
+
+## Overflow and underflow
+If a quadruple precision has an absolute value that is higher
+than can be represented by a Python float,
+then unpacking such a value must result in positive or negative infinity.
+Similarly, if the absolute value is lower
+than can be represented by a Python float,
+then unpacking such a value must result in a sub-normal number, or possibly 0.0.
 
 
 The quadruple floating point type can in principle contain numbers with a higher precision than standard doubles. But it is important to realize that using a quadruple floating point type on a machine that does not have that type natively does not really improve the precision. It merely takes the precision offered by a standard double, and encodes that in the interchange format that belongs to quadruple precision type. Or to put it in another way: this method uses only the standard precision (52 bits) of the double floating point types. The remaining 60 bits are zero in practically all cases.
