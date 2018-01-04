@@ -75,4 +75,35 @@ The code to achieve this looks like:
     representation_size = (1 + fraction_size + exponent_size)//8
     representation = number.to_bytes(representation_size, 'big')
 
+To verify this, let's look at an example. The number 0.375 is represented in binary as <sub>2</sub>0.011,
+or <sub>2</sub>1.1&#8239;&times;&#8239;2<sup>&minus;2</sup>.
+For a float (4 bytes) representation of this number, we have:
+
+* _signbit_ for this number is 0,
+* _exponent_ is &minus;2&#8239;&plus;127&#8239;=&#8239;125 or <sub>2</sub>0111&#8239;1101,
+* _fraction_ is <sub>2</sub>10000000000000000000000.
+
+The floating point representation for 0.375 is therefore <sub>2</sub>00111110&#8239;11000000&#8239;00000000&#8239;00000000
+or <sub>16</sub>3e c0 00 00. This matches with the result of `struct.pack(">f", 0.375)`:
+
+    >>> struct.pack('>f', 0.375).hex()
+    '3ec00000'
+
+And the code listed above gives the same result:
+
+    >>> signbit = 1 if math.copysign(1, 0.375) < 0 else 0
+    >>> m, p = math.frexp(0.375)
+    >>> m = abs(m)
+    >>> signbit, m, p
+    (0, 0.75, -1)
+    >>> fraction = int((2*m-1) * 2**23)
+    >>> exponent = 2**7 + p - 2
+    >>> fraction, exponent
+    (4194304, 125)
+    >>> number = (signbit << (23+8) | exponent << 23 | fraction)
+    >>> number
+    1052770304
+    >>> number.to_bytes(4, 'big').hex()
+    '3ec00000'
+
 The quadruple floating point type can in principle contain numbers with a higher precision than standard doubles. But it is important to realize that using a quadruple floating point type on a machine that does not have that type natively does not really improve the precision. It merely takes the precision offered by a standard double, and encodes that in the interchange format that belongs to quadruple precision type. Or to put it in another way: this method uses only the standard precision (52 bits) of the double floating point types. The remaining 60 bits are zero in practically all cases.
