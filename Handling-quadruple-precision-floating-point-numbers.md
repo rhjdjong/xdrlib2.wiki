@@ -1,3 +1,4 @@
+# Introdcution
 Most PCs do not support quadruple-precisison floating points.
 And the Python struct library does not have the capability to pack or unpack quadruple-precision floats.
 Therefore the packing and unpacking of these types has to be done manually.
@@ -23,13 +24,18 @@ only the fraction is stored.
 Therefore _c_&#8239;=&#8239;1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&#8209;_F_</sup>.
 And to allow both negative and positive exponents (small and large numbers),
 the _exponent_ is biased by a number _b_ such that it can represent (almost)
-the same number of negative and positive exponents:
+the same range of negative and positive exponents:
 _q_&#8239;=&#8239;_e_&#8239;&minus;&#8239;_b_
 with _b_&#8239;=&#8239;2<sup>_E_&#8239;&minus;1</sup>&#8239;&minus;&#8239;1.
+The value of the number that is represented by (_s_,&#8239;_e_,&#8239;_f_) is therefore
+(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_e_&#8239;&minus;&#8239;_b_</sup>
 
+# Building a representation
 To build a representation of an arbitray floating point number _x_,
 we must determine the _signbit_, _exponent_ and the _fraction_ that together represent _x_.
 
+## Regular numbers
+### _signbit_
 The _signbit_ is easy, but not trivial.
 The complicating factor is that floating point representations have two ways to represent the value 0:
 &minus;0.0 and 0.0.
@@ -41,6 +47,10 @@ To determine the _signbit_ for all situations, I use the function `math.copysign
 This returns the value of `a` with the sign of `b`:
 `math.copysign(1, x)` gives &minus;1.0 when _x_ equals &minus;0.0 and 1.0 when _x_ equals 0.0.
 This also gives the correct result when _x_ is a special floating point value, such as `nan` or `inf`.
+
+### _fraction_ and _exponent_
+The numbers 0.0 and -0.0 are trivial to encode: the representation of _exponent_ and _fraction_ are all 0 bits.
+For non-zero number, the following method is used to determine the value of _exponent_ and _fraction_.
 
 To determine the _fraction_ and _exponent_,
 we must find the factor that will bring _x_ in the range between 1 and 2.
@@ -57,11 +67,12 @@ _c_&#8239;=2&#8239;&times;&#8239;_m_,
 and _q_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1.
 Now that _c_ and _q_ have been determined, the integer representation of the _fraction_
 can be calculated as
-_f_&#8239;=&#8239;(c&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>&#8239; or
-_f_&#8239;=&#8239;(2&#8239;&times;&#8239;m&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>.
+_f_&#8239;=&#8239;(_c_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>&#8239; or
+_f_&#8239;=&#8239;(2&#8239;&times;&#8239;_m_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>.
 And the integer representation of the _exponent_ can be calculated as
 _e_&#8239;=_q_&#8239;+&#8239;_b_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1&#8239;&plus;&#8239;(2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1)&#8239;=&#8239;_p_&#8239;&plus;&#8239;2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;2.
 
+### The code
 The code to achieve this looks like:
 
     signbit = 1 if math.copysign(1, x) < 0 else 0
@@ -79,6 +90,7 @@ To verify this, let's look at an example. The number 0.375 is represented in bin
 or <sub>2</sub>1.1&#8239;&times;&#8239;2<sup>&minus;2</sup>.
 For a float (4 bytes) representation of this number, we have:
 
+* _E_&#8239;=&#8239;8, _F_&#8239;=&#8239;23, _b_&#8239;=&#8239;127, 
 * _signbit_ for this number is 0,
 * _exponent_ is &minus;2&#8239;&plus;127&#8239;=&#8239;125 or <sub>2</sub>0111&#8239;1101,
 * _fraction_ is <sub>2</sub>10000000000000000000000.
@@ -105,5 +117,29 @@ And the code listed above gives the same result:
     1052770304
     >>> number.to_bytes(4, 'big').hex()
     '3ec00000'
+
+The code presented above can be used for all variants of the floating point type.
+Of course, for _float_ and _double_ types the result is identical to what the built-in `struct` module gives.
+But for _quadruple_ precision floats, this is the method I use to generate a representation.
+
+## Other numbers
+All of the above makes it possible to generate a quadruple-precision representation of normal numbers.
+But there are also exceptions: overflow (`inf`), sub-normal numbers (_exponent_ is 0,
+no implied 1 before the _fraction_,
+the value is given by (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_b_&#8239;&plus;&#8239;1&#8239;&minus;&#8239;_F_</sup>),
+and various encoding for error situtations (NaN values).
+
+Overflow and sub-normal numbers are easy to handle:
+since the precision of standard Python floats
+is less than the precision offered by quadruple precision numbers,
+it is simply not possible to get an overflow or sub-normal situation
+by encoding a Python float as a quadruple precision number.
+The only way to get an overflow value for a quadruple precision number
+is to generate it from a Python `inf` value.
+The encoding is simple for these cases:
+the _signbit_ is copied from the Python value,
+the _exponent_ is set to its maximum value,
+and the _fraction_ is set to 0.
+
 
 The quadruple floating point type can in principle contain numbers with a higher precision than standard doubles. But it is important to realize that using a quadruple floating point type on a machine that does not have that type natively does not really improve the precision. It merely takes the precision offered by a standard double, and encodes that in the interchange format that belongs to quadruple precision type. Or to put it in another way: this method uses only the standard precision (52 bits) of the double floating point types. The remaining 60 bits are zero in practically all cases.
