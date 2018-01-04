@@ -30,7 +30,7 @@ with _b_&#8239;=&#8239;2<sup>_E_&#8239;&minus;1</sup>&#8239;&minus;&#8239;1.
 The value of the number that is represented by (_s_,&#8239;_e_,&#8239;_f_) is therefore
 (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_e_&#8239;&minus;&#8239;_b_</sup>
 
-# Building a representation
+# Packing
 To build a representation of an arbitray floating point number _x_,
 we must determine the _signbit_, _exponent_ and the _fraction_ that together represent _x_.
 
@@ -52,8 +52,7 @@ This also gives the correct result when _x_ is a special floating point value, s
 The numbers 0.0 and -0.0 are trivial to encode: the representation of _exponent_ and _fraction_ are all 0 bits.
 For non-zero number, the following method is used to determine the value of _exponent_ and _fraction_.
 
-To determine the _fraction_ and _exponent_,
-we must find the factor that will bring _x_ in the range between 1 and 2.
+First we must find the factor that will bring _x_ in the range between 1 and 2.
 The `math` library has a function that almost does this.
 `math.frexp(x)` returns a tuple (_m_,&#8239;_p_) such that
 _x_&#8239;=&#8239;_m_&#8239;&times;&#8239;2<sup>_p_</sup>,
