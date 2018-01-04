@@ -193,7 +193,7 @@ into a quadruple precision representation looks as follows:
     packed_value_quadruple = number.to_bytes(16, 'big')
 
 
-#Unpacking
+# Unpacking
 Unpacking a quadruple precision floating point value is in principle the reverse operation of packing.
 There are however some additional corner cases that must be taken care of.
 
