@@ -1,4 +1,4 @@
-# Introdcution
+# Introduction
 Most PCs do not support quadruple-precisison floating points.
 And the Python struct library does not have the capability to pack or unpack quadruple-precision floats.
 Therefore the packing and unpacking of these types has to be done manually.
