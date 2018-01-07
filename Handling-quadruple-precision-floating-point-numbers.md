@@ -4,7 +4,7 @@ And the Python struct library does not have the capability to pack or unpack qua
 Therefore the packing and unpacking of these types has to be done manually.
 
 First some basics.
-Floating points are represented as a packet triplet of integers
+Floating points are represented as a packed triplet of integers
 (_signbit_,&#8239;_exponent_,&#8239;_fraction_),
 or (_s_,&nbsp;_e_,&nbsp;_f_) for short.
 The _signbit_ is 0 (positive) or 1 (negative), so always one bit.
@@ -28,7 +28,8 @@ the same range of negative and positive exponents:
 _q_&#8239;=&#8239;_e_&#8239;&minus;&#8239;_b_
 with _b_&#8239;=&#8239;2<sup>_E_&#8239;&minus;1</sup>&#8239;&minus;&#8239;1.
 The value of the number that is represented by (_s_,&#8239;_e_,&#8239;_f_) is therefore
-(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_e_&#8239;&minus;&#8239;_b_</sup>
+
+> (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_e_&#8239;&minus;&#8239;_b_</sup>
 
 # Packing
 To build a representation of an arbitray floating point number _x_,
@@ -39,8 +40,9 @@ we must determine the _signbit_, _exponent_ and the _fraction_ that together rep
 The _signbit_ is easy, but not trivial.
 The complicating factor is that floating point representations have two ways to represent the value 0:
 &minus;0.0 and 0.0.
-For normal comparisons, their value is identical.
-But their internal representation is different.
+Their internal representation is different,
+but for normal comparisons, their value is identical.
+
 Therefore we cannot determine the signbit by comparing with 0.0:
 `x < 0.0` gives `False` if _x_ equals &minus;0.0.
 To determine the _signbit_ for all situations, I use the function `math.copysign(a, b)`.
@@ -56,7 +58,7 @@ First we must find the factor that will bring _x_ in the range between 1 and 2.
 The `math` library has a function that almost does this.
 `math.frexp(x)` returns a tuple (_m_,&#8239;_p_) such that
 _x_&#8239;=&#8239;_m_&#8239;&times;&#8239;2<sup>_p_</sup>,
-and 0.5&#8239;&le;&#8239;|&#8239;_m_&#8239;|&#8239;&lt;&#8239;1 (for non-zero numbers).
+and 0.5&#8239;&le;&#8239;|&#8239;_m_&#8239;|&#8239;&lt;&#8239;1\.
 When we move one factor 2 from the righthand side of the multiplication to the lefthand side,
 we get the desired result:
 _x_&#8239;=&#8239;(_m_&#8239;&times;&#8239;2)&#8239;&times;&#8239;2<sup>_p_&#8239;&minus;&#8239;1</sup>.
@@ -69,7 +71,7 @@ can be calculated as
 _f_&#8239;=&#8239;(_c_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>&#8239; or
 _f_&#8239;=&#8239;(2&#8239;&times;&#8239;_m_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>.
 And the integer representation of the _exponent_ can be calculated as
-_e_&#8239;=_q_&#8239;+&#8239;_b_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1&#8239;&plus;&#8239;(2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1)&#8239;=&#8239;_p_&#8239;&plus;&#8239;2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;2.
+_e_&#8239;=_q_&#8239;+&#8239;_b_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1&#8239;&plus;&#8239;(2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1)&#8239;=&#8239;2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&plus;&#8239;_p_&#8239;&minus;&#8239;2.
 
 ### The code
 The code to achieve this looks like:
@@ -181,6 +183,7 @@ into a quadruple precision representation looks as follows:
         exponent = 32767                        # 2**15 -1
         packed_double = struct.pack('>d', x)
         fraction = packed_double & ((1<<52)-1)  # last 52 bits
+        fraction <<= 60
     elif x == 0.0:
         fraction, exponent = 0, 0
     else:
@@ -195,24 +198,75 @@ into a quadruple precision representation looks as follows:
 
 # Unpacking
 Unpacking a quadruple precision floating point value is in principle the reverse operation of packing.
-There are however some additional corner cases that must be taken care of.
+Since Python does not have native quadruple precision values,
+the best we can do is to create the closest approximation with
+a standard Python float.
+
+## Normal numbers
+When we have a quadruple precision packed value _qp_,
+the values of _signbit_ (_s_), _exponent_ (_e_), and _fraction_ (_f_) can be
+retrieved as follows:
+
+    fraction = qp & ((1<<112) - 1)
+    qp >>= 112
+    exponent = qp & ((1<<15) - 1)
+    qp >>= 15
+    signbit = qp & 1
+
+If _exponent_ and _fraction_ are both zero, the number is &plus;0.0 or &minus;0.0,
+depending on the _signbit_.
+Otherwise, _s_, _e_, and _f_ represent the value _x_ such that
+_x_&#8239;=&#8239;(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_c_&#8239;&times;&#8239;2<sup>_q_</sup>,
+where _c_&#8239;=&#8239;1&#8239;&plus;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup> and
+_q_&#8239;=&#8239;_e_&#8239;&minus;&#8239;(2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1).
+
+Filling in the values for the number of bits in the
+_exponent_ (_E_&#8239;=&#8239;15) and _fraction_ (_F_&#8239;=&#8239;112),
+we get:
+
+> _x_&#8239;=&#8239;(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;112</sup>)&#8239;&times;&#8239;2<sup>_e_&#8239;&minus;&#8239;16383</sup>
+
+### Overflow
+The largest values that can be represented by Python floats have an _exponent_
+equal to 2046, which corresponds to _q_ with a value of 2046&#8239;&minus;&#8239;1023&#8239;=&#8239;1023.
+The corresponding _exponent_ value for a quadruple precision value is
+1023&#8239;&plus;&#8239;16383&#8239;=&#8239;17406.
+A quadruple precision value with a higher _exponent_ value
+cannot be represented by a Python float.
+For these cases the unpacked number becomes &plus;_inf_ or &minus;_inf_,
+depending on the _signbit_.
+
+### Subnormal numbers
+The lowest absolute value for regular (full precision) Python floats
+have an _exponent_ value equal to 1,
+which corresponds to _q_ with a value of -1022.
+Smaller values can still be represented, but only as sub-normal numbers.
+These have less precision than the regular numbers.
+The _exponent_ for subnormal numbers is 0,
+and there is no implied 1 before the _fraction_.
+The value of a subnormal number is given by
+_x_&#8239;=&#8239;(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;2<sup>&minus;52&#8239;&minus;&#8239;1022</sup>
+
+A _q_ value of &minus;1022 corresponds to a quadruple precision _exponent_ value of 15361.
+Quadruple precision numbers with a lower _exponent_ value will therefore
+be represented as subnormal Python floats.
+
+The absolute non-zero minumum that can be represented by a Python float
+is 2<sup>&minus;52&#8239;&minus;&#8239;1022</sup>&#8239;=&#8239;2<sup>&minus;1074</sup>.
+Due to rounding, 2<sup>&minus;1075</sup> results in the same value as 2<sup>&minus;1074</sup>.
+Any lower values are converted to 0.0.
+
+## Infinity
+Quadruple precision infinity values are simply converted into their Python float counterpars.
 
 ## NaN values
-If a quadruple precision NaN value has only a non-zero bit in the trailing 60 bits of its _fraction_,
-then the conversion to a standard Python float cannot be done by truncating the _fraction_.
+Quadruple precision NaN values are converted into a Python float NaN value
+by right-shifting the _fraction_ so that only the leftmost 52 bits remain.
+This works, except if the quadruple precision NaN value only has a
+non-zero bit in the trailing 60 bits of its _fraction_.
 Since it is unlikely that this situation will happen in real life,
 I choose a pragmatic solution here:
-if this situation arises, all leading bits (except the first bit) of the _fraction_ are set to 1.
-The exception for the first bit of the _fraction_ is made to keep the distinction between
-signaling and quiet NaN values.
+if this situation arises, the trailing bit of the standard Python float's NaN _fraction_ is set to 1.
 
-## Overflow and underflow
-If a quadruple precision has an absolute value that is higher
-than can be represented by a Python float,
-then unpacking such a value must result in positive or negative infinity.
-Similarly, if the absolute value is lower
-than can be represented by a Python float,
-then unpacking such a value must result in a sub-normal number, or possibly 0.0.
-
-
+# Final consideration
 The quadruple floating point type can in principle contain numbers with a higher precision than standard doubles. But it is important to realize that using a quadruple floating point type on a machine that does not have that type natively does not really improve the precision. It merely takes the precision offered by a standard double, and encodes that in the interchange format that belongs to quadruple precision type. Or to put it in another way: this method uses only the standard precision (52 bits) of the double floating point types. The remaining 60 bits are zero in practically all cases.
