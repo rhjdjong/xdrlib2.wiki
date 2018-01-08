@@ -256,8 +256,18 @@ is 2<sup>&minus;52&#8239;&minus;&#8239;1022</sup>&#8239;=&#8239;2<sup>&minus;107
 Due to rounding, 2<sup>&minus;1075</sup> results in the same value as 2<sup>&minus;1074</sup>.
 Any lower values are converted to 0.0.
 
+    if exponent > 17406:
+        value = float('inf') if signbit == 0 else float('-inf')
+    elif exponent < 15361:
+        value = (1 - signbit) * fraction * 2**(-1022-112)
+    else:
+        value = (1 - signbit) * (1 + fraction * 2**-112) * 2**(exponent-16383)
+
 ## Infinity
 Quadruple precision infinity values are simply converted into their Python float counterpars.
+
+    if exponent == 32765 and fraction == 0:
+        value = float('inf') if signbit == 0 else float('-inf')
 
 ## NaN values
 Quadruple precision NaN values are converted into a Python float NaN value
@@ -267,6 +277,15 @@ non-zero bit in the trailing 60 bits of its _fraction_.
 Since it is unlikely that this situation will happen in real life,
 I choose a pragmatic solution here:
 if this situation arises, the trailing bit of the standard Python float's NaN _fraction_ is set to 1.
+
+    if exponent == 32765 and fraction != 0:
+        float_exponent = 2047
+        float_fraction = fraction >> 60
+        if float_fraction == 0:
+            float_fraction |= 1
+        packed_float = signbit << 63 | float_exponent << 52 | fraction
+        value = struct.unpack('>d', packed_float)
+
 
 # Final consideration
 The quadruple floating point type can in principle contain numbers with a higher precision than standard doubles. But it is important to realize that using a quadruple floating point type on a machine that does not have that type natively does not really improve the precision. It merely takes the precision offered by a standard double, and encodes that in the interchange format that belongs to quadruple precision type. Or to put it in another way: this method uses only the standard precision (52 bits) of the double floating point types. The remaining 60 bits are zero in practically all cases.
