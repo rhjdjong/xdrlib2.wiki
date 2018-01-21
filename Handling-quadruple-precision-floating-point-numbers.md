@@ -284,7 +284,7 @@ if this situation arises, the trailing bit of the standard Python float's NaN _f
         float_fraction = fraction >> 60
         if float_fraction == 0:
             float_fraction |= 1
-        packed_float = signbit << 63 | float_exponent << 52 | fraction
+        packed_float = signbit << 63 | float_exponent << 52 | float_fraction
         value = struct.unpack('>d', packed_float)[0]
 
 
