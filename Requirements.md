@@ -13,4 +13,4 @@
 # Usage requirements
 
 1. xdrlib2 must provide a utiltiy that can translate any valid XDR-specification file `spec.xdr` into a corresponding Python module `spec.py` that contains the Python code (XDR classes, constant definitions, etc.) that corresponds to the definitions in `spec.xdr`.
-1. xdrlib2 must provide a mechanism such that when a user uses `import spec`, Python will automatically search for a corresponding `spec.xdr` file, and if found, translate it into a corresponding Python module.
+1. xdrlib2 must provide a mechanism such that when a user uses `import spec`, Python will automatically search for a corresponding `spec.xdr` file, and if found, translate it into a corresponding Python module which is then imported into the user's code.
