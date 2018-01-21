@@ -208,11 +208,12 @@ When we have a quadruple precision packed value _qp_,
 the values of _signbit_ (_s_), _exponent_ (_e_), and _fraction_ (_f_) can be
 retrieved as follows:
 
-    fraction = qp & ((1<<112) - 1)
-    qp >>= 112
-    exponent = qp & ((1<<15) - 1)
-    qp >>= 15
-    signbit = qp & 1
+    number = int.from_bytes(qp, 'big')
+    fraction = number & ((1<<112) - 1)
+    number >>= 112
+    exponent = number & ((1<<15) - 1)
+    number >>= 15
+    signbit = number & 1
 
 If _exponent_ and _fraction_ are both zero, the number is &plus;0.0 or &minus;0.0,
 depending on the _signbit_.
