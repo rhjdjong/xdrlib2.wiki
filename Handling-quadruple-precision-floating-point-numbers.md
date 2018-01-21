@@ -55,7 +55,7 @@ The numbers 0.0 and -0.0 are trivial to encode: the representation of _exponent_
 For non-zero numbers, the following method is used to determine the value of _exponent_ and _fraction_.
 
 First we must find the factor that will bring _x_ in the range between 1 and 2.
-The `math` library has a function that almost does this.
+The `math` library has a function that almost does this:
 `math.frexp(x)` returns a tuple (_m_,&#8239;_p_) such that
 _x_&#8239;=&#8239;_m_&#8239;&times;&#8239;2<sup>_p_</sup>,
 and 0.5&#8239;&le;&#8239;_m_&#8239;&lt;&#8239;1,
