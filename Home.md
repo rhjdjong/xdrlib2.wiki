@@ -1,3 +1,3 @@
 Welcome to the xdrlib2 wiki!
 
-This contains basically development notes.
+This wiki contains requirements, design decisions, and development notes in no particular order.
