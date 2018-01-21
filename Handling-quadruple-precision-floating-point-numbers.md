@@ -52,7 +52,7 @@ This also gives the correct result when _x_ is a special floating point value, s
 
 ### _fraction_ and _exponent_
 The numbers 0.0 and -0.0 are trivial to encode: the representation of _exponent_ and _fraction_ are all 0 bits.
-For non-zero number, the following method is used to determine the value of _exponent_ and _fraction_.
+For non-zero numbers, the following method is used to determine the value of _exponent_ and _fraction_.
 
 First we must find the factor that will bring _x_ in the range between 1 and 2.
 The `math` library has a function that almost does this.
