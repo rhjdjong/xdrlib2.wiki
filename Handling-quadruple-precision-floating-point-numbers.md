@@ -260,9 +260,9 @@ Any lower values are converted to 0.0.
     if exponent > 17406:
         value = float('inf') if signbit == 0 else float('-inf')
     elif exponent < 15361:
-        value = (1 - 2 * signbit) * fraction * 2**(-1022-112)
+        value = (1 - 2*signbit) * fraction * 2**(-1022-112)
     else:
-        value = (1 - 2 * signbit) * (1 + fraction * 2**-112) * 2**(exponent-16383)
+        value = (1 - 2*signbit) * (1 + fraction * 2**-112) * 2**(exponent-16383)
 
 ## Infinity
 Quadruple precision infinity values are simply converted into their Python float counterpars.
