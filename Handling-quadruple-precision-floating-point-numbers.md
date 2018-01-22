@@ -31,6 +31,32 @@ The value of the number that is represented by (_s_,&#8239;_e_,&#8239;_f_) is th
 
 > (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(1&#8239;&plus;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_e_&#8239;&minus;&#8239;_b_</sup>
 
+Special _exponent_ values of all zero and all ones (2<sup>_E_</sup>&#8239;&minus;&#8239;1) are
+used to indicate various special values.
+
+Normal numbers have a representation with 1&#8239;&le;&#8239;_e_&#8239;&lt;&#8239;2<sup>_E_</sup>&#8239;&minus;&#8239;1.
+That means that the largest absolute value that can be represented has
+_e_&#8239;=&#8239;2<sup>_E_</sup>&#8239;&minus;&#8239;2&#8239;=&#8239;2&#8239;&times;&#8239;_b_ and
+_f_&#8239;=&#8239;2<sup>_F_</sup>&#8239;&minus;&#8239;1.
+The corresponding value is
+(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;(2&#8239;&minus;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;2<sup>_b_</sup>.
+Larger values cannot be represented.
+In Python the result is either _inf_ (if the value results from a calculation),
+or an `OverflowError` (if the value results from a `float` conversion).
+
+Similarly, the smallest absolute value that can be represented with full precision has
+_e_&#8239;=&#8239;1 and
+_f_&#8239;=&#8239;0.
+The corresponding value is
+(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;2<sup>1&#8239;&minus;&#8239;_b_</sup>.
+Smaller values can still be represented though, only not with the full precision.
+The representation of these _subnormal_ numbers has
+_e_&#8239;=&#8239;0 and _f_&#8239;&ne;&#8239;0,
+and the corresponding value is
+(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>1&#8239;&minus;&#8239;_b_&#8239;&minus;&#8239;_F_</sup>.
+The absolute minimal absulute value larger than 0 is represented with _f_&#8239;=&#8239;1, and has the value
+(&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;2<sup>1&#8239;&minus;&#8239;_b_&#8239;&minus;&#8239;_F_</sup>.
+
 # Packing
 To build a representation of an arbitray floating point number _x_,
 we must determine the _signbit_, _exponent_ and the _fraction_ that together represent _x_.
@@ -56,44 +82,68 @@ For a non-zero number _x_, the following method is used to determine the value o
 
 First we must find the factor that will bring _x_ in the range between 1 and 2.
 The `math` library has a function that almost does this:
-`math.frexp(x)` returns a tuple (_m_,&#8239;_p_) such that
+`math.frexp(abs(x))` returns a tuple (_m_,&#8239;_p_) such that
 _x_&#8239;=&#8239;_m_&#8239;&times;&#8239;2<sup>_p_</sup>,
-and 0.5&#8239;&le;&#8239;_m_&#8239;&lt;&#8239;1,
-for positive numbers.
+and 0.5&#8239;&le;&#8239;_m_&#8239;&lt;&#8239;1.
 When we move one factor 2 from the righthand side of the multiplication to the lefthand side,
 we get the desired result:
 _x_&#8239;=&#8239;(_m_&#8239;&times;&#8239;2)&#8239;&times;&#8239;2<sup>_p_&#8239;&minus;&#8239;1</sup>.
 This can be written as: _x_&#8239;=&#8239;_c_&#8239;&times;&#8239;2<sup>_q_</sup> where
 _c_&#8239;=2&#8239;&times;&#8239;_m_,
-1&#8239;&le;&#8239;|&#8239;_c_&#8239;|&#8239;&lt;&#8239;2,
+1&#8239;&le;&#8239;_c_&#8239;&lt;&#8239;2,
 and _q_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1.
 Now that _c_ and _q_ have been determined, the integer representation of the _fraction_
-can be calculated as
+and _exponent_ can be calculated.
+
+For regular numbers, i.e. those with 1&#8239;&minus;&#8239;_b_&#8239;&le;&#8239;_q_&#8239;&le;&#8239;_b_,
+this leads to the following expression for the _fraction_:
 _f_&#8239;=&#8239;(_c_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>&#8239; or
 _f_&#8239;=&#8239;(2&#8239;&times;&#8239;_m_&#8239;&minus;&#8239;1)&#8239;&times;&#8239;2<sup>_F_</sup>.
 And the integer representation of the _exponent_ can be calculated as
 _e_&#8239;=_q_&#8239;+&#8239;_b_&#8239;=&#8239;_p_&#8239;&minus;&#8239;1&#8239;&plus;&#8239;(2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1)&#8239;=&#8239;2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&plus;&#8239;_p_&#8239;&minus;&#8239;2.
 
+For subnormal numbers, i.e. those with _q_&#8239;&lt;&#8239;1&#8239;&minus;&#8239;_b_,
+the integer representation of the _exponent_ is 0 and
+the integer representation of the _fraction_ is
+_f_&#8239;=&#8239;_c_&#8239;&times;&#8239;2<sup>_q_&#8239;&minus;&#8239;_b_&#8239;&plus;&#8239;_F_</sup>.
+
+And for overlarge numbers, i.e. those with _q_&#8239;&gt;&#8239;_b_,
+the only sensible representation is an infinite number, i.e.
+_e_&#8239;=&#8239;2<sup>_E_</sup>&#8239;&minus;&#8239;1 and
+_f_&#8239;=&#8239;0.
+
 ### The code
 The code to achieve this looks like:
 
+    bias = 2**(exponent_size - 1) - 1
     signbit = 1 if math.copysign(1, x) < 0 else 0
+
     if math.isinf(x):
-        # handle infinite value
+        exponent = 2**exponent_size - 1
+        fraction = 0
     elif math.isnan(x):
         # handle NaN value
     elif x == 0.0:
         fraction, exponent = 0, 0
     else:
-        m, p = math.frexp(x)
-        m = abs(m)
-        fraction = int((2*m-1) * 2**fraction_size)
-        exponent = 2**(exponent_size - 1) + p - 2
-    number = (signbit << (fraction_size + exponent_size) |
-              exponent << fraction_size |
-              fraction)
+        m, p = math.frexp(abs(x))
+        m *= 2
+        p -= 1
+        if p > bias:
+            exponent = 2**exponent_size - 1
+            fraction = 0
+        elif p < 1 - bias:
+            exponent = 0
+            fraction = int(m * 2**(1 + p + fraction_size - bias))
+        else:
+            fraction = int((m-1) * 2**fraction_size)
+            exponent = p + bias
+
+    packed_number = (signbit << (fraction_size + exponent_size) |
+                     exponent << fraction_size |
+                     fraction)
     representation_size = (1 + fraction_size + exponent_size)//8
-    representation = number.to_bytes(representation_size, 'big')
+    representation = packed_number.to_bytes(representation_size, 'big')
 
 To verify this, let's look at an example. The number 0.375 is represented in binary as <sub>2</sub>0.011,
 or <sub>2</sub>1.1&#8239;&times;&#8239;2<sup>&minus;2</sup>.
@@ -131,29 +181,6 @@ The code presented above can be used for all variants of the floating point type
 Of course, for _float_ and _double_ types the result is identical to what the built-in `struct` module gives.
 But for _quadruple_ precision floats, this is the method I use to generate a representation.
 
-## Other numbers
-All of the above makes it possible to generate a quadruple-precision representation of normal numbers.
-But there are also exceptions: overflow (`inf`), sub-normal numbers (_exponent_ is 0,
-no implied 1 before the _fraction_,
-the value is given by (&minus;1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>&minus;_b_&#8239;&plus;&#8239;1&#8239;&minus;&#8239;_F_</sup>),
-and various encoding for error situtations (NaN values).
-
-### Overflow and sub-normal numbers
-Overflow and sub-normal numbers are easy to handle:
-since the precision of standard Python floats
-is less than the precision offered by quadruple precision numbers,
-it is simply not possible to get an overflow or sub-normal situation
-by encoding a Python float as a quadruple precision number.
-The only way to get an overflow value for a quadruple precision number
-is to generate it from a Python `inf` value.
-The encoding is simple for these cases:
-the _signbit_ is copied from the Python value,
-the _exponent_ is set to its maximum value,
-and the _fraction_ is set to 0.
-
-    if math.isinf(x):
-        packed_value_quadruple = (signbit << 127 | 32767 << 112)
-
 ### NaN values
 NaN values are encoded with the maximum value for _exponent_,
 and with a non-zero _fraction_.
@@ -163,7 +190,11 @@ internal bit values for the _fraction_ of a NaN value.
 The only feasible approach seems to be to pack the NaN value
 with the `struct` module, and parse the resulting `bytes` value
 to get the _fraction_.
-This value is then extended with 60 zero bits to get the
+However, the `struct` module does not know how to pack quadruple
+precision floats.
+The approach taken for this situation is to encode the NaN value
+as a double precision number, take the fraction from the resulting byte string,
+and extend that with 60 zero bits to get the
 correct _fraction_ length for a quadruple precision value.
 
     if math.isnan(x):
@@ -172,11 +203,11 @@ correct _fraction_ length for a quadruple precision value.
         packed_quadruple = (signbit << 127 | 32767 << 112 | fraction << 112)
 
 ## Combining it all
-The complete code for packing a Python floating point value
-into a quadruple precision representation looks as follows:
+With all the above, the complete code for packing a Python floating point value
+into a quadruple precision representation looks as follows.
 
     signbit = 1 if math.copysign(1, x) < 0 else 0
-
+    bias = 16383
     if math.isinf(x):
         exponent = 32767                        # 2**15 - 1
         fraction = 0
@@ -188,14 +219,19 @@ into a quadruple precision representation looks as follows:
     elif x == 0.0:
         fraction, exponent = 0, 0
     else:
-        m, p = math.frexp(x)
-        m = abs(m)
-        fraction = int((2*m-1) * 2**112
-        exponent = p + 16382                     # p + 2**14 - 2
+        m, p = math.frexp(abs(x))
+        m *= 2
+        p -= 1
+        fraction = int((m-1) * 2**112
+        exponent = p + bias
 
-    number = (signbit << 127 | exponent << 112 | fraction)
-    packed_value_quadruple = number.to_bytes(16, 'big')
+    packed_number = (signbit << 127 | exponent << 112 | fraction)
+    packed_value_quadruple = packed_number.to_bytes(16, 'big')
 
+Note that we don't need to take overlarge or subnormal numbers into account
+when we encode a Python float value into a quadruple precision representation,
+because it is simple not possible to have float values that correspond to
+overlarge or subnormal quadruple precision values .
 
 # Unpacking
 Unpacking a quadruple precision floating point value is in principle the reverse operation of packing.
