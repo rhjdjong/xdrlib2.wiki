@@ -94,8 +94,8 @@ Instead, such subnormal numbers are represented
 with _e_&#8239;=&#8239;0, and their value is 
 _v_&#8239;=&#8239;(-1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;2<sup>1&minus;_b_&minus;_F_</sup>.
 The absolute minimal value greater than 0 that can be represented in this way is
-2<sup>1&minus;_b_&minus;_F_</sup>.
-Any value less than this is represented with _e_ and _f_ equal to 0,
+_v_<sub>min</sub>&#8239;=&#8239;2<sup>1&minus;_b_&minus;_F_</sup>.
+Any value less than _v_<sub>min</sub> is represented with _e_ and _f_ equal to 0,
 which is equivalent to &plusmn;0.0,
 depending on the value of the _signbit_.
 
@@ -231,4 +231,20 @@ using shift and mask operations.
     exponent = packed_number & ((1 << exponent_size) - 1)
     packed_number >>= exponent_size
     signbit = packed_number & 1
+
+The (mathematical) value corresponding with these numbers are as follows, using again _s_, _e_, and _f_
+for _signbit_, _exponent_, and _fraction_, and _b_&#8239;=&#8239;2<sup>_E_&minus;1</sup>&minus;1:
+* If _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;=&#8239;0,
+  then the value is &minus;infinity if _s_&#8239;=&#8239;1, and &plus;infinity otherwise.
+* If _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;&ne;&#8239;0,
+  then the value is a NaN-value with payload _fraction_ and signbit equal to _signbit_.
+* If both _e_ and _f_ are 0, the value is &minus;0.0
+  if _s_&#8239;=&#8239;1, and &plus;0.0 otherwise.
+* If _e_&#8239;=&#8239;0 and _f_&#8239;&ne;&#8239;0,
+  then the value is (-1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>1&minus;_b_&minus;_F_</sup>
+* If 0&#8239;&lt;&#8239;_e_&#8239;&lt;2<sup>_E_</sup>&minus;1,
+  then the value is (-1)<sup>_s_</sup>&#8239;&times;&#8239;(1&plus;_f_&times;2<sup>&minus;_F_</sup>)&times;2<sup>_e_&minus;_b_</sup>
+
+Note that these are the mathematical values.
+The actual value will depend on the Python type that is used to represent these values.
 
