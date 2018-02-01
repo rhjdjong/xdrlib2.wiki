@@ -1,8 +1,34 @@
 # Introduction
 
 The XDR standard requires the support for single-precision, double-precision, and
-quadruple-precision floating point representations.
-Most PCs however do not support quadruple-precisison floating points natively.
+quadruple-precision floating point representations, i.e. the interchange formats
+binary32, binary64, and binary128 as defined in IEEE&nbsp;754.
+This poses some challenges for the `xdrlib2` implementation.
+For one thing, most PCs do not support quadruple-precisison floating points natively.
+But there are other (potential) issues:
+the handling of floating point numbers in Python
+is dependent on the underlying machine architecture
+and the C or Java implemention in which Python is written.
+This means that Python offers no guarantee as to which
+floating point precisions are supported.
+A hypothetical Python implementation that only supports floating point numbers
+in the binary16 format (see IEEE&nbsp;754) would still comply with the
+Python language as defined in the Python Language Reference.
+
+With the above considerations, it is not feasible to represent
+the XDR floating point numbers as a subclass of Python's `float`.
+With the XDR integer types there is no such problem,
+because Python's integer type is essentially unlimited in range.
+
+For that reason I have decided to treat the XDR floating point number types
+as separate classes.
+To support most conceivable use cases,
+the XDR floating point classes support methods such as `hex()`
+(to get a hexadecimal string representation of the floating point number),
+as_tuple (to get the integer values for the number's signbit _s_, exponent _e_, and coeeficient _c_
+such that the value of the number is (&minus;1)<sup>_s_</sup>&times;_c_&times;2<sup>_e_</sup>),
+all comparison operations, float conversion, and various query functions.
+
 That is not necessarily a problem: XDR quadruple-precision floating point representations
 can be treated as opaque byte strings and copied at will from one XDR construct to another.
 There is a potential problem though if the actual value of the quadruple-precision floating point
