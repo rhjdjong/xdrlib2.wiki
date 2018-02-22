@@ -15,10 +15,8 @@ A hypothetical Python implementation that only supports floating point numbers
 in the binary16 format (see IEEE&nbsp;754) would still comply with the
 Python language as defined in the Python Language Reference.
 
-With the above considerations, it is not feasible to represent
-the XDR floating point numbers as a subclass of Python's `float`.
-With the XDR integer types there is no such problem,
-because Python's integer type is essentially unlimited in range.
+With the above considerations, it is not feasible to reliably represent
+XDR floating point numbers as a subclass of Python's `float`.
 
 On the other hand, the XDR protocol is intended for data transfer,
 not for high-precision calculations.
@@ -26,18 +24,12 @@ It is up to the user of the XDR protocol to provide any high-precision
 numerical libraries (e.g. `gmpy`) if they require to do calculations
 with instances of the XDR float types (in particular the quadruple-precision type).
 
-For that reason I have decided to treat the XDR floating point number types
-as `float` subclasses.
+For that reason I have decided to make the XDR floating point number types
+`float` subclasseses, with additional attributes and methods that
+ensure that packing and unpacking of these values work for all precisions.
 The problem of quadruple-precision values is then reduced to generating
-such a value programmatically,
+these attributes of a quadruple-precision instanceprogrammatically,
 and to reconstruct such values from their packed format.
-
-It is obvious that using a Python `float` value to construct a
-quadruple-precision value will only allow the creation of a very small subset
-of possible quadruple-precision values.
-To allow the full range of values, a quadruple-precision value most be
-constructed from a string.
-Note that the `decimal.Decimal` class uses a similar approach.
 
 # Theoretical basis
 
@@ -133,6 +125,13 @@ and have no significance for the floating point format.
 
 # Constructing a value from a string
 
+It is obvious that using a Python `float` value to construct a
+quadruple-precision value will only allow the creation of a very small subset
+of all possible quadruple-precision values.
+To allow the full range of values, a quadruple-precision value most be
+constructed from a string.
+Note that the `decimal.Decimal` class uses a similar approach.
+
 A string representation of a positive value takes the form
 `<int_str>.<dec_str>E<exp_str>`,
 where _int_str_ represents the integer part,
@@ -150,237 +149,144 @@ The result is another string representation of the same number,
 but now without a power-of-10:
 `<norm_int_str>.<norm_dec_str>`.
 
-The two strings _norm_int_str_ and _norm_dec_str_
-can be converted into integers:
+To create a binary representation of this number, we must convert both
+_norm_int_str_ and _norm_dec_str_ into their equivalen bit-strings.
 
-    c = int(norm_int_str)
-    d = int(norm_dec_str)
+The procedure for the integer part is well known:
+start with an empty string, and then
+repeatedly divide the integer part by 2,
+and add the remainder of that division
+to the left of the string.
+Repeat until the integer part equals 0.
+This process continually decreases the value of the integer part,
+so it is guaranteed to terminate.
 
-At this point it is important to realize that the integer _d_
-represents the numerator of a fraction.
-The denominator of that fraction is 10<sup>_D_</sup>,
-where _D_ the length of _norm_dec_str_.
-The value that is represented by this string is therefore
-_c_&#8239;&plus;&#8239;_d_&#8239;&times;&#8239;10<sup>&minus;_D_</sup>.
+The procedure for the decimal part is more or less the reverse:
+again start with an empty string, and then
+repeatedly multiply the decimal part by 2.
+If the result is less than 1, add a 0-bit to the right of the string,
+otherwise add a 1-bit and substract 1 from the decimal part.
+This procedure is not guaranteed to terminate, so care
+must be taken for correct rounding when the desired precision has been reached.
 
-The challenge is to convert this into a float representation.
-In other words, we must find integers _f_ and _q_
-such that (1&#8239;&plus;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;&#8239;2<sup>_q_</sup>
-represents the same value, within the precision allowed by
-the number of bits _F_.
-This must be done without using floating-point operations,
-otherwise the result will be inexact, especially for
-quadruple-precision numbers.
+After having applied these procedures, we have get the following
+binary notation for this number:
 
-There are several cases to consider:
+<table>
+  <tr>
+    <td>1</td>
+    <td>b<sub><i>n</i>&minus;1</sub></td>
+    <td>...</td>
+    <td>b<sub>1</sub></td>
+    <td>b<sub>0</sbu></td>
+    <td>.</td>
+    <td>b<sub>&minus;1</sub></td>
+    <td>b<sub>&minus;2</sub></td>
+    <td>...</td>
+    <td>b<sub>&minus;<i>m</i></sub></td>
+  </tr>
+  <tr>
+    <td colspan="5" align="center">Integer part</td>
+    <td></td>
+    <td colspan="4" align="center">Fractional part</td>
+  </tr>
+</table>
 
-## _c_ = 0
+To transform this into the form 1._f_&#8239;&times;&#8239;2<sup>_q_</sup>,
+we shift the decimal (binary?) point _n_ places to the left:
 
-When _c_ is 0, only _d_ and _D_ are relevant for the transformation
-(and of course the number of bits _F_ available for the binary representation of _f_).
-The number that is represented by _d_ is _d_&#8239;&times;&#8239;10<sup>&minus;_D_</sup>.
-By definition, this number is less than 1.
-To get _f_ and _q_, we apply the following procedure:
-we multiply _d_ by 2 until it becomes greater than the denominator
-(in other words, the quotient becomes greater than 1).
-The binary exponent _q_ is equal to minus the number of times _d_ has been
-multiplied by 2,
-and the binary fraction _f_ is equal to the integer value represented
-by the bits of _d_ that follow the left-most 1-bit.
+<table>
+  <tr>
+    <td align="center">1</td>
+    <td align="center">.</td>
+    <td>b<sub><i>n</i>&minus;1</sub></td>
+    <td>...</td>
+    <td>b<sub>1</sub></td>
+    <td>b<sub>0</sbu></td>
+    <td>b<sub>&minus;1</sub></td>
+    <td>b<sub>&minus;2</sub></td>
+    <td>...</td>
+    <td>b<sub>&minus;<i>m</i></sub></td>
+    <td>&times;</td>
+    <td>2<sup><i>n</i></sup></td>
+  </tr>
+  <tr>
+    <td></td>
+    <td></td>
+    <td colspan="8" align="center">Fractional part</td>
+  </tr>
+</table>
 
-    q = 0
-    denominator = 10 ** D
-    while d < denominator:
-        d << 1
-        q -= 1
-    f_bits = d.bit_length() - 1
-    f = d & ((1 << f_bits) - 1)
+We can see that the _n_ most significant binary digits of the fraction
+are the trailing _n_ bits of the integer part,
+and the remaining digits come from the fractional part.
 
-The number of bits represented by _f_ is _f_bits_.
-This may be more or less than the field size _F_.
-If so, we must adjust _f_ to fit the field size _F_,
-taking care of correct rounding-to-even if _f_bits_
-is greater than _F_:
+Of course it can also be that the integer part is zero,
+and that the fractional part starts with a sequence of zero bits:
 
-    if f_bits <= F:
-        f <<= (F - f_bits)
-    else:
-        discard_bits = f_bits - F
-        discard_mask = (1 << discard_bits) - 1
-        rounding_threshold = 1 << (discard_bits - 1)
-        discarded_part = f & discard_mask
-        f >>= discard_bits
-        if discarded_part > rounding_threshold:
-            f += 1
-        elif discarded_part == rounding_threshold:
-            f += f % 2
+<table>
+  <tr>
+    <td align="center">0</td>
+    <td align="center">.</td>
+    <td>0</td>
+    <td>0</td>
+    <td>...</td>
+    <td>0</td>
+    <td>1</td>
+    <td>b<sub>&minus;<i>k</i>&minus;1</sub></td>
+    <td>b<sub>&minus;<i>k</i>&minus;2</sub></td>
+    <td>...</td>
+    <td>b<sub>&minus;<i>k</i>&minus;<i>m</i></sub></td>
+  </tr>
+  <tr>
+    <td></td>
+    <td></td>
+    <td colspan="4" align="center"><i>k</i>&minus;1 leading zeroes</td>
+    <td colspan="5" align="center">Significant digits</td>
+  </tr>
+</table>
 
-Because of the rounding it can happen that _f_ becomes too large again.
-If that is the case, we must divide _f_ by two, and increment the exponent.
+In that case we must shift the decimal point _k_ positions to the right to again get
+the 1._f_&#8239;&times;&#8239;2<sup>_q_</sup> form:
 
-        if f >= 1 << F:
-            f >>= 1
-            q += 1
+<table>
+  <tr>
+    <td align="center">1</td>
+    <td align="center">.</td>
+    <td>b<sub>&minus;<i>k</i>&minus;1</sub></td>
+    <td>b<sub>&minus;<i>k</i>&minus;2</sub></td>
+    <td>...</td>
+    <td>b<sub>&minus;<i>k</i>&minus;<i>m</i></sub></td>
+    <td>&times;</td>
+    <td>2<sup>&minus;<i>k</i></sup></td>
+  </tr>
+  <tr>
+    <td></td>
+    <td></td>
+    <td colspan="4" align="center">Fraction</td>
+  </tr>
+</table>
 
-# _d_ == 0
+* In case the integer part is non-zero,
+  we can calculate the contribution of the integer part to the fraction
+  in the binary representation by simply chopping off the leading 1-bit
+  of the integer representation, and use the remaining bits to fill
+  the most significant _n_ bits of the fraction:
 
-To support most conceivable use cases,
-the XDR floating point classes support methods such as `hex()`
-(to get a hexadecimal string representation of the floating point number),
-as_tuple (to get the integer values for the number's signbit _s_, exponent _e_, and coeeficient _c_
-such that the value of the number is (&minus;1)<sup>_s_</sup>&times;_c_&times;2<sup>_e_</sup>),
-all comparison operations, float conversion, and various query functions.
+       c = int(norm_int_str)
+       q = c.bit_length() - 1
+       fraction = (c & ((1 <<q) - 1)
 
-That is not necessarily a problem: XDR quadruple-precision floating point representations
-can be treated as opaque byte strings and copied at will from one XDR construct to another.
-There is a potential problem though if the actual value of the quadruple-precision floating point
-number is needed.
-Converting the quadruple-precision number into a Python double will in practically all cases
-lead to loss of precisions.
-Even that does not have to be a problem as long as the value is not modified;
-because the actual byte string of the representation is still available.
-But as soon as the value is modified, or a new quadruple-precision value must
-be written, there is a problem.
+    * If _q_ is greater than or equal to the number of bits available for
+      the fraction (_fraction_size_), we chop off the trailing part,
+      and ensure correct rounding-to-even, taking into account
+      the leading bits of the original fractional part, if necessary.
 
-Another problem arises when e.g. a `decimal.Decimal` NaN value must be represented
-as an XDR float.
-The `struct` module can be used to pack `decimal.Decimal` values,
-but the payload of the NaN value is lost with this operation.
+    * If _q_ is less then the number of bits available for the fraction,
+      then we shift _fraction_ to the left to make room for the leading
+      bits of the original fraction part, and add these bits to _fraction_.
+      Again we must ensure that the end result is correctly rounded.
 
-And there are other, third-party libraries, that can be used to work with floating point
-numbers.
-The `xdrlib2` library should therefore not make any assumptions about how
-the library's users will use XDR floating point values.
-
-For that reason, the floating point types in the `xdrlib2` library
-perform the packing and unpacking operations in an explict way,
-with pluggable hooks to allow the use of third-party floating point libraries.
-
-
-# Packing
-To build a representation of an arbitray floating point number _v_,
-we must determine the _signbit_, _exponent_ and the _fraction_ that together represent _v_.
-
-## _signbit_
-The _signbit_ is easy, but not trivial.
-The complicating factor is that floating point representations have two ways to represent the value 0:
-&minus;0.0 and 0.0.
-Their internal representation is different,
-but for normal comparisons, their value is identical.
-
-Therefore we cannot determine the signbit by comparing _v_ with 0.0:
-`v < 0.0` gives `False` if _v_ equals &minus;0.0.
-To determine the _signbit_ for all situations, I use the function `math.copysign(a, b)`.
-This returns the value of `a` with the sign of `b`:
-`math.copysign(1, v)` gives &minus;1.0 when _v_ equals &minus;0.0 and 1.0 when _v_ equals 0.0.
-This also gives the correct result when _v_ is a special floating point value, such as `nan` or `inf`.
-And it works also when _v_ is of another numberical value type, such as `decimal.Decimal`.
-
-## _fraction_ and _exponent_
-Ignoring the _signbit_ and zero values from now on, so assuming that _v_&#8239;&gt;&#8239;0,
-we now determine the values for _exponent_ and _fraction_.
-To this end we write the value _v_ as
-_v_&#8239;=&#8239;_c_&#8239;&times;&#8239;2<sup>_q_</sup>,
-with _c_&#8239;=&#8239;_v_&times;2<sup>&minus;_q_</sup>.
-The value _q_ must be chosen such that
-1&#8239;&le;&#8239;_c_&#8239;&lt;2.
-Multiplying this inequality by 2<sup>_q_</sup>, and taking the log<sub>2</sub>, we get
-_q_&#8239;&le;&#8239;log<sub>2</sub>&#8239;_v_&#8239;&lt;_q_&plus;1.
-Therefore _q_ is equal to the integer part of the base-2 logarithm of _v_:
-_q_&#8239;=&#8239;&lfloor;_r_&rfloor;
-with _r_&#8239;=&#8239;log<sub>2</sub>&#8239;_v_.
-For value types that don't support the log<sub>2</sub> directly
-(such as `decimal.Decimal`)
-we can write this as
-_r_&#8239;=&#8239;(log<sub>10</sub>&#8239;_v_)/(log<sub>10</sub>&#8239;2).
-
-With this value of _q_, we can determine _e_ and _f_.
-
-* If 1&minus;_b_&#8239;&le;_q_&#8239;&le;_b_ then we have a number
-  that can be represented in the full precision that the format allows.
-  In that case _e_&#8239;=&#8239;_q_&plus;_b_ and
-  _f_&#8239;=&#8239;round(&#8239;(_c_&minus;1)&#8239;&times;&#8239;2<sup>_F_</sup>&#8239;).
-
-* If _q_&#8239;&lt;&#8239;1&minus;_b_ then we have a subnominal number.
-  In that case we have _e_&#8239;=&#8239;0 and
-  _f_&#8239;=&#8239;round(&#8239;_c_&#8239;&times;&#8239;2<sup>_F_</sup>&#8239;).
-
-* If _q_&#8239;&gt;&#8239;_b_ then we have a number that is too large to represent in this format.
-  In that case we have _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;=&#8239;0.
-
-If the original value _v_ is actually 0.0, then we do not need to calculate _q_.
-Instead the values for _e_ and _f_ are set to 0 directly.
-Similarly for the situation where _v_ is plus or minus infinity.
-In those cases we get _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;=&#8239;0.
-
-The situation where _v_ contains a NaN value is more difficult.
-The standard Python libraries do not obtain a method to directly obtain the payload
-in a NaN value.
-For regular Python `float` NaN values, using `struct.pack` will deliver a byte string
-containing the correct _signbit_ and the NaN payload bits in the _fraction_.
-But for a `decimal.Decimal` NaN value, the only way to retrieve the payload for a NaN value
-seems to be via the `.as_tuple()` method, which gives the payload in the `digits` tuple.
-
-In code this looks like, with `get_payload_from_nan` and `get_truncated_log2`
-functions that act upon the actual type of `v`:
-
-    bias = (1 << (exponent_size - 1)) - 1
-    emax = (1 << exponent_size) - 1
-    signbit = 1 if math.copysign(1.0, v) < 0 else 0
-    v = abs(v)
-    if math.isinf(v):
-        exponent = emax
-        fraction = 0
-    elif math.isnan(v):
-        exponent = emax
-        fraction = get_payload_from_nan(v)
-    elif v == 0:
-        exponent = 0
-        fraction = 0
-    else:
-        q = get_truncated_log2(v)
-        if q > bias:
-            exponent = emax
-            fraction = 0
-        elif q < 1-bias:
-            exponent = 0
-            fraction = round(v * (1 << fraction_size))
-        else:
-            exponent = q + bias
-            fraction = round((v - 1) * (1 << fraction_size))
-    packed_number = (signbit << (exponent_size + fraction_size)) |\
-                    (exponent << fraction_size) | fraction
-    packed_bytes = packed_number.to_bytes(1 + exponent_size + fraction_size, 'big')
-    
-
-# Unpacking
-To create a floating point number from a packed bytestring,
-the individual components _signbit_, _exponent_, and _fraction_
-must first be extracted from the bytestring.
-In Python, the easiest way to do this is to create an integer
-from the bytestring, and then extract the _signbit_, _exponent_, and _fraction_
-using shift and mask operations.
-
-    packed_number = int.from_bytes(1 + exponent_size + fraction_size, 'big')
-    fraction = packed_number & ((1 << fraction_size) - 1)
-    packed_number >>= fraction_size
-    exponent = packed_number & ((1 << exponent_size) - 1)
-    packed_number >>= exponent_size
-    signbit = packed_number & 1
-
-The (mathematical) value corresponding with these numbers are as follows, using again _s_, _e_, and _f_
-for _signbit_, _exponent_, and _fraction_, and _b_&#8239;=&#8239;2<sup>_E_&minus;1</sup>&minus;1:
-* If _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;=&#8239;0,
-  then the value is &minus;infinity if _s_&#8239;=&#8239;1, and &plus;infinity otherwise.
-* If _e_&#8239;=&#8239;2<sup>_E_</sup>&minus;1 and _f_&#8239;&ne;&#8239;0,
-  then the value is a NaN-value with payload _fraction_ and signbit equal to _signbit_.
-* If both _e_ and _f_ are 0, the value is &minus;0.0
-  if _s_&#8239;=&#8239;1, and &plus;0.0 otherwise.
-* If _e_&#8239;=&#8239;0 and _f_&#8239;&ne;&#8239;0,
-  then the value is (-1)<sup>_s_</sup>&#8239;&times;&#8239;_f_&#8239;&times;&#8239;2<sup>1&minus;_b_&minus;_F_</sup>
-* If 0&#8239;&lt;&#8239;_e_&#8239;&lt;2<sup>_E_</sup>&minus;1,
-  then the value is (-1)<sup>_s_</sup>&#8239;&times;&#8239;(1&plus;_f_&times;2<sup>&minus;_F_</sup>)&times;2<sup>_e_&minus;_b_</sup>
-
-Note that these are the mathematical values.
-The actual value will depend on the Python type that is used to represent these values.
-
+* In case the integer part is zero, we must shift out the leading zero bits of the
+  fraction until the result is at least 1.
+  We ignore this leading 1, and shift the remaining bits into the fraction.
