@@ -20,39 +20,24 @@ the XDR floating point numbers as a subclass of Python's `float`.
 With the XDR integer types there is no such problem,
 because Python's integer type is essentially unlimited in range.
 
+On the other hand, the XDR protocol is intended for data transfer,
+not for high-precision calculations.
+It is up to the user of the XDR protocol to provide any high-precision
+numerical libraries (e.g. `gmpy`) if they require to do calculations
+with instances of the XDR float types (in particular the quadruple-precision type).
+
 For that reason I have decided to treat the XDR floating point number types
-as separate classes.
-To support most conceivable use cases,
-the XDR floating point classes support methods such as `hex()`
-(to get a hexadecimal string representation of the floating point number),
-as_tuple (to get the integer values for the number's signbit _s_, exponent _e_, and coeeficient _c_
-such that the value of the number is (&minus;1)<sup>_s_</sup>&times;_c_&times;2<sup>_e_</sup>),
-all comparison operations, float conversion, and various query functions.
+as `float` subclasses.
+The problem of quadruple-precision values is then reduced to generating
+such a value programmatically,
+and to reconstruct such values from their packed format.
 
-That is not necessarily a problem: XDR quadruple-precision floating point representations
-can be treated as opaque byte strings and copied at will from one XDR construct to another.
-There is a potential problem though if the actual value of the quadruple-precision floating point
-number is needed.
-Converting the quadruple-precision number into a Python double will in practically all cases
-lead to loss of precisions.
-Even that does not have to be a problem as long as the value is not modified;
-because the actual byte string of the representation is still available.
-But as soon as the value is modified, or a new quadruple-precision value must
-be written, there is a problem.
-
-Another problem arises when e.g. a `decimal.Decimal` NaN value must be represented
-as an XDR float.
-The `struct` module can be used to pack `decimal.Decimal` values,
-but the payload of the NaN value is lost with this operation.
-
-And there are other, third-party libraries, that can be used to work with floating point
-numbers.
-The `xdrlib2` library should therefore not make any assumptions about how
-the library's users will use XDR floating point values.
-
-For that reason, the floating point types in the `xdrlib2` library
-perform the packing and unpacking operations in an explict way,
-with pluggable hooks to allow the use of third-party floating point libraries.
+It is obvious that using a Python `float` value to construct a
+quadruple-precision value will only allow the creation of a very small subset
+of possible quadruple-precision values.
+To allow the full range of values, a quadruple-precision value most be
+constructed from a string.
+Note that the `decimal.Decimal` class uses a similar approach.
 
 # Theoretical basis
 
@@ -145,6 +130,131 @@ Quiet NaNs have 2<sup>_F_&minus;1</sup>&#8239;&le;&#8239;_f_&#8239;&lt;&#8239;2<
 meaning that they have a leading 1-bit in _f_.
 The other bits in _f_ act as an opaque payload
 and have no significance for the floating point format.
+
+# Constructing a value from a string
+
+A string representation of a positive value takes the form
+`<int_str>.<dec_str>E<exp_str>`,
+where _int_str_ represents the integer part,
+_dec_str_ the decimal part,
+and _exp_str_ the power-of-10 with which
+`<int_str>.<dec_str>`
+must be multiplied.
+
+The only power-of-10 that equals a power-of-two is for the exponent&nbsp;0:
+both 10<sup>0</sup> and 2<sup>0</sup> are equal to&nbsp;1.
+The first step is therefore to re-write the string so that the power-of-10 is gone.
+This can easily be done by shifting the decimal point,
+and adding '0' characters as necessary.
+The result is another string representation of the same number,
+but now without a power-of-10:
+`<norm_int_str>.<norm_dec_str>`.
+
+The two strings _norm_int_str_ and _norm_dec_str_
+can be converted into integers:
+
+    c = int(norm_int_str)
+    d = int(norm_dec_str)
+
+At this point it is important to realize that the integer _d_
+represents the numerator of a fraction.
+The denominator of that fraction is 10<sup>_D_</sup>,
+where _D_ the length of _norm_dec_str_.
+The value that is represented by this string is therefore
+_c_&#8239;&plus;&#8239;_d_&#8239;&times;&#8239;10<sup>&minus;_D_</sup>.
+
+The challenge is to convert this into a float representation.
+In other words, we must find integers _f_ and _q_
+such that (1&#8239;&plus;_f_&#8239;&times;&#8239;2<sup>&minus;_F_</sup>)&#8239;&times;&#8239;2<sup>_q_</sup>
+represents the same value, within the precision allowed by
+the number of bits _F_.
+This must be done without using floating-point operations,
+otherwise the result will be inexact, especially for
+quadruple-precision numbers.
+
+There are several cases to consider:
+
+## _c_ = 0
+
+When _c_ is 0, only _d_ and _D_ are relevant for the transformation
+(and of course the number of bits _F_ available for the binary representation of _f_).
+The number that is represented by _d_ is _d_&#8239;&times;&#8239;10<sup>&minus;_D_</sup>.
+By definition, this number is less than 1.
+To get _f_ and _q_, we apply the following procedure:
+we multiply _d_ by 2 until it becomes greater than the denominator
+(in other words, the quotient becomes greater than 1).
+The binary exponent _q_ is equal to minus the number of times _d_ has been
+multiplied by 2,
+and the binary fraction _f_ is equal to the integer value represented
+by the bits of _d_ that follow the left-most 1-bit.
+
+    q = 0
+    denominator = 10 ** D
+    while d < denominator:
+        d << 1
+        q -= 1
+    f_bits = d.bit_length() - 1
+    f = d & ((1 << f_bits) - 1)
+
+The number of bits represented by _f_ is _f_bits_.
+This may be more or less than the field size _F_.
+If so, we must adjust _f_ to fit the field size _F_,
+taking care of correct rounding-to-even if _f_bits_
+is greater than _F_:
+
+    if f_bits <= F:
+        f <<= (F - f_bits)
+    else:
+        discard_bits = f_bits - F
+        discard_mask = (1 << discard_bits) - 1
+        rounding_threshold = 1 << (discard_bits - 1)
+        discarded_part = f & discard_mask
+        f >>= discard_bits
+        if discarded_part > rounding_threshold:
+            f += 1
+        elif discarded_part == rounding_threshold:
+            f += f % 2
+
+Because of the rounding it can happen that _f_ becomes too large again.
+If that is the case, we must divide _f_ by two, and increment the exponent.
+
+        if f >= 1 << F:
+            f >>= 1
+            q += 1
+
+# _d_ == 0
+
+To support most conceivable use cases,
+the XDR floating point classes support methods such as `hex()`
+(to get a hexadecimal string representation of the floating point number),
+as_tuple (to get the integer values for the number's signbit _s_, exponent _e_, and coeeficient _c_
+such that the value of the number is (&minus;1)<sup>_s_</sup>&times;_c_&times;2<sup>_e_</sup>),
+all comparison operations, float conversion, and various query functions.
+
+That is not necessarily a problem: XDR quadruple-precision floating point representations
+can be treated as opaque byte strings and copied at will from one XDR construct to another.
+There is a potential problem though if the actual value of the quadruple-precision floating point
+number is needed.
+Converting the quadruple-precision number into a Python double will in practically all cases
+lead to loss of precisions.
+Even that does not have to be a problem as long as the value is not modified;
+because the actual byte string of the representation is still available.
+But as soon as the value is modified, or a new quadruple-precision value must
+be written, there is a problem.
+
+Another problem arises when e.g. a `decimal.Decimal` NaN value must be represented
+as an XDR float.
+The `struct` module can be used to pack `decimal.Decimal` values,
+but the payload of the NaN value is lost with this operation.
+
+And there are other, third-party libraries, that can be used to work with floating point
+numbers.
+The `xdrlib2` library should therefore not make any assumptions about how
+the library's users will use XDR floating point values.
+
+For that reason, the floating point types in the `xdrlib2` library
+perform the packing and unpacking operations in an explict way,
+with pluggable hooks to allow the use of third-party floating point libraries.
 
 
 # Packing
