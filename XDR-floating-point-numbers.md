@@ -270,7 +270,7 @@ the 1._f_&#8239;&times;&#8239;2<sup>_q_</sup> form:
 
 ## Practical method of creating a binary representation
 
-In practice, we don't need to shift the numbers to get the relevant numbers.
+In practice, we don't need to shift individual bits out of the numbers to get the binary representation.
 Integers are already stored as binary numbers inside the computer,
 so we can manipulate these representations directly:
 
@@ -282,11 +282,11 @@ by simply chopping of the leading 1 of the integer number.
 The number of bits that remain is one less than the number of bits in the integer part.
 Note though these fractional digits may start with one or more 0-bits.
 In fact, the entire fractional part may consist of 0-bits.
-We must therefore also determine the power-of-2 with which we
+We must therefore also determine the power-of-2 _q_ with which we
 must multiply this fraction:
 
     c = int(norm_int_str)
-    q_int = c.bit_length() - 1
+    q = c.bit_length() - 1
     fraction = c & ((1 << q) - 1)
 
 ### Fractional part
@@ -358,7 +358,7 @@ bl(10<sup>_D_</sup>)&#8239;&minus;&#8239;bl(_d_)&#8239;&le;_q_&#8239;&lt;&#8239;
 So, to determine the value of _q_, we start by setting _q_ to the value bl(10<sup>_D_</sup>)&#8239;&minus;&#8239;bl(_d_).
 Then we check if _d_&#8239;&times;&#8239;2<sup>_q_</sup> >= 10<sup>_D_</sup>.
 If not we add 1 to _q_ and check again.
-As we can see above, we need to repeat this at most two times.
+As we can see above, we need to do this at most one time.
 
     q = d.bit_length() - (10**D).bit_length()
     d <<= -q
