@@ -149,6 +149,7 @@ The result is another string representation of the same number,
 but now without a power-of-10:
 `<norm_int_str>.<norm_dec_str>`.
 
+## Formal method to create a binary representation
 To create a binary representation of this number, we must convert both
 _norm_int_str_ and _norm_dec_str_ into their equivalen bit-strings.
 
@@ -267,26 +268,115 @@ the 1._f_&#8239;&times;&#8239;2<sup>_q_</sup> form:
   </tr>
 </table>
 
-* In case the integer part is non-zero,
-  we can calculate the contribution of the integer part to the fraction
-  in the binary representation by simply chopping off the leading 1-bit
-  of the integer representation, and use the remaining bits to fill
-  the most significant _n_ bits of the fraction:
+## Practical method of creating a binary representation
 
-       c = int(norm_int_str)
-       q = c.bit_length() - 1
-       fraction = (c & ((1 <<q) - 1)
+In practice, we don't need to shift the numbers to get the relevant numbers.
+Integers are already stored as binary numbers inside the computer,
+so we can manipulate these representations directly:
 
-    * If _q_ is greater than or equal to the number of bits available for
-      the fraction (_fraction_size_), we chop off the trailing part,
-      and ensure correct rounding-to-even, taking into account
-      the leading bits of the original fractional part, if necessary.
+### Integer part
+If the decimal integer part is 1, then the integer part does not contribute
+to the fractional part.
+If the integer part is greater than 1, we can find the leading fractional binary digits
+by simply chopping of the leading 1 of the integer number.
+The number of bits that remain is one less than the number of bits in the integer part.
+Note though these fractional digits may start with one or more 0-bits.
+In fact, the entire fractional part may consist of 0-bits.
+We must therefore also determine the power-of-2 with which we
+must multiply this fraction:
 
-    * If _q_ is less then the number of bits available for the fraction,
-      then we shift _fraction_ to the left to make room for the leading
-      bits of the original fraction part, and add these bits to _fraction_.
-      Again we must ensure that the end result is correctly rounded.
+    c = int(norm_int_str)
+    q_int = c.bit_length() - 1
+    fraction = c & ((1 << q) - 1)
 
-* In case the integer part is zero, we must shift out the leading zero bits of the
-  fraction until the result is at least 1.
-  We ignore this leading 1, and shift the remaining bits into the fraction.
+### Fractional part
+Contrary to the decimal integer part,
+the integer representation _d_ of the decimal fractional part cannot be
+used directly to obtain the binary fractional part.
+The reason for that is that the decimal integer part does not represent
+an integer.
+Instead it represents a fraction, with numerator equal to _d_
+and denominator equal to 10<sup>_D_</sup>,
+with _D_ equal to the number of digits in the decimal fraction.
+To represent a binary float, we must find the power-of-two _q_ with which the
+integer representation of the decimal fraction must be multiplied.
+
+#### Non-zero integer part
+
+We saw above that the leading
+binary digits are in fact the digits following the most significant 1-bit of the integer part.
+The exponent _q_ contains the number of fraction bits already having the correct value.
+If the exponent _q_ is less than the number of bits available for the fraction,
+we must add binary digits that come from the decimal fraction.
+Rounding-to-even can cause the fraction to overflow.
+In that case we must divide the fraction by 2, and add 1 to the exponent _q_.
+
+    fraction <<= F - q
+    f, rest = divmod(d * 2**(F-q), 10**D)
+    if rest > 10**D / 2:
+        f += 1
+    if rest == 10**D / 2:
+        f += f % 2
+    fraction += f
+    if fraction >= 2**F:
+        fraction >> 1
+        q += 1
+
+If the exponent _q_ is greater than the number of bits available for the fraction,
+then the fraction calculated from the integer part must be shortened:
+
+    fraction, rest = divmod(fraction, 2**F)
+    if rest > 2**F / 2:
+        fraction += 1
+    if rest == 2**F / 2:
+        fraction += fraction % 2
+    if fraction >= 2**F:
+        fraction >> 1
+        q += 1
+
+### Integer part zero
+
+When the integer part is zero, we must determine the exponent _q_ such that
+1&#8239;&le;&#8239;_d_&#8239;&times;&#8239;10<sup>&minus;_D_</sup>&#8239;&times;&#8239;2<sup>_q_</sup>&#8239;&lt;&#8239;2.
+Taking the log<sub>2</sub> on both sides, we get:
+0&#8239;&le;&#8239;log<sub>2</sub>_d_ &#8239;&minus;&#8239;log<sub>2</sub>10<sup>_D_</sup>&#8239;&plus;&#8239;_q_&#8239;&lt;1, or
+log<sub>2</sub>10<sup>_D_</sup>&#8239;&minus;&#8239;log<sub>2</sub>_d_&#8239;&le;&#8239;_q_&#8239;&lt;&#8239;log<sub>2</sub>10<sup>_D_</sup>&#8239;&minus;&#8239;log<sub>2</sub>_d_&#8239;&plus;&#8239;1.
+
+We want to avoid using floating point operations, because these could, because of rounding errors,
+give incorrect results.
+Instead we notice that the base-2 logarithm can be approximated by the bit-length of a number.
+In particular, using bl(_n_) to indicate the bit-length of _n_, the following inequalities hold:
+
+> bl(10<sup>_D_</sup>)&#8239;&minus;1&#8239;&lt;&#8239;log<sub>2</sub>&#8239;10<sup>_D_</sup>&#8239;&lt;&#8239;bl(10<sup>_D_</sup>),
+>
+> bl(_d_)&#8239;&minus;&#8239;1&#8239;&le;&#8239;log<sub>2</sub>&#8239;_d_&#8239;&lt;&#8239;bl(_d_),
+
+Using these, and taking into account that _q_ and the bit-lengths are integers,
+we can see that
+bl(10<sup>_D_</sup>)&#8239;&minus;&#8239;bl(_d_)&#8239;&le;_q_&#8239;&lt;&#8239;bl(10<sup>_D_</sup>)&#8239;&minus;&#8239;bl(_d_)&#8239;&plus;2.
+
+So, to determine the value of _q_, we start by setting _q_ to the value bl(10<sup>_D_</sup>)&#8239;&minus;&#8239;bl(_d_).
+Then we check if _d_&#8239;&times;&#8239;2<sup>_q_</sup> >= 10<sup>_D_</sup>.
+If not we add 1 to _q_ and check again.
+As we can see above, we need to repeat this at most two times.
+
+    q = d.bit_length() - (10**D).bit_length()
+    d <<= -q
+    while d < 10**D:
+        q -= 1
+        d <<= 1
+    d -= 10**D
+
+We now have essentially the same situation as for an integer value of 1.
+Only now we have a negative exponent &minus;_q_ instead of 0.
+The fraction is calculated similarly.
+
+    fraction <<= F
+    fraction, rest = divmod(fraction, 2**F)
+    if rest > 2**F / 2:
+        fraction += 1
+    elif rest == 2**F / 2:
+        fraction += fraction % 2
+    if fraction >= 2**F:
+        fraction >>= 1
+        q += 1
