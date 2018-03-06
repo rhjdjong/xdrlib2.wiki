@@ -163,10 +163,14 @@ Taking the log<sub>2</sub> of both sides we get
 Pretending for now that we have an unlimited value range for _q_,
 we can see that the integer value for _q_ is given by
 _q_&#8239;=&#8239;int(log<sub>2</sub>_n_&#8239;&minus;&#8239;log<sub>2</sub>_d_).
-At first sight this method might seem to conflict with the restriction that we
-must not do Python floating point operations.
-However, the `math.log2()` function accepts arbitrary long integer values,
-and the resulting real value is always small enough to fit in a regular float.
+
+Since we don't want to use floating point calculations, we approximate the log<sub>2</sub>
+values by taking the `bit_length()` of the values.
+The `bit_length()` is the smallest integer strictly greater than the log<sub>2</sub> value.
+By taking the difference between the bit_lengths of the numerator and the denominator,
+and subtracting 1 to account for the fact that the decimal part of the log<sub>2</sub>_n_
+can be greater than the decimal part of log<sub>2</sub>_d_, we get a first approximation of _q_.
+We then check if the condition holds, and if not, increment _q_.
 
 Having the value of _q_ available allows us to calculate _f_.
 But due to the fact that we only have _F_ bits available for the integer _f_,
