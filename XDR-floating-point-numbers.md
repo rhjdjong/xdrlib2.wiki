@@ -204,7 +204,7 @@ Now we must face the fact that _q_ is not really unlimited in range.
   In that case we must rewrite the number as
   (_n_/_d_)&#8239;=&#8239;_g_&#8239;&times;&#8239;2<sup>1&#8239;&minus;_b_&#8239;&minus;_F_</sup>,
   with _b_&#8239;=&#8239;2<sup>_E_&#8239;&minus;&#8239;1</sup>&#8239;&minus;&#8239;1,
-  or _g_&#8239;=&#8239;_n_&#8239;/&#8239;(_d_&#8239;&times;&#8239;2<sup>_F_&#8239;&plus;&#8239;_b_&#8239;&minus;&#8239;1</sup>).
+  or _g_&#8239;=&#8239;(_n_&#8239;&times;&#8239;2<sup>_F_&#8239;&plus;&#8239;_b_&#8239;&minus;&#8239;1</sup>)&#8239;/&#8239;_d_.
   The exponent _e_ is 0 in this case, and we calculate _f_ from these two integer values as before.
   If _f_ overflows due to rounding up, we must in this case set _e_ to 1 and _f_ to 0,
   because of the implied leading 1-bit for nominal values.
