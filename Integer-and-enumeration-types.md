@@ -35,10 +35,20 @@ as in:
     ...     YELLOW = 3
     ...     BLUE = 5
 
+The XDR standard implicitly states that the enumeration identifiers live
+in the specification's name space.
+In other words, an `enum` declaration does not create a separate namespace.
+To achieve this effect in Python code, global names must be defined for each of
+the enumeration identifiers:
+
+    >>> RED = Colors.RED
+    >>> YELLOW = Colors.YELLOW
+    >>> BLUE = Colors.BLUE
+
 The instances of an enumeration are singletons, i.e. both `Colors.RED` and `Colors(2)` result in the same object.
 This allows for identity comparison between enumeration values:
 
-    >>> Colors.RED is Colors(2)
+    >>> RED is Colors(2)
     True
 
 To allow programmatic access to enumeration values (e.g. when the name of the enumeration identifier
@@ -49,7 +59,7 @@ is provided dynamically), the enumeration values can also be retrieved via index
     True
 
 Note that because `Enumeration` is a subclass of `Integer`,
-`Enumeration` also has the `min`, `max`, `signed`, and `packed_size` attributes.
+each `Enumeration` subclass also has the `min`, `max`, `signed`, and `packed_size` attributes.
 These are normal integer values, not singletons like `Colors.RED`.
 Also note that an Enumeration subclass can define enumeration-identifiers that shadow
 these attributes inherited from `Integer`:
