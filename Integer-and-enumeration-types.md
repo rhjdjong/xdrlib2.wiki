@@ -48,7 +48,7 @@ is provided dynamically), the enumeration values can also be retrieved via index
     >>> Colors[name] is Colors.RED
     True
 
-Note that, because `Enumeration` is a subclass of `Integer`,
+Note that because `Enumeration` is a subclass of `Integer`,
 `Enumeration` also has the `min`, `max`, `signed`, and `packed_size` attributes.
 These are normal integer values, not singletons like `Colors.RED`.
 Also note that an Enumeration subclass can define enumeration-identifiers that shadow
