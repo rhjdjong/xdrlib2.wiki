@@ -9,9 +9,9 @@ Each of these subclasses has two explicit parameters that are supplied with the 
 If `T` is one of these subclasses, and `t` is an instance of `T`, then
 `T.min`&nbsp;&le;&nbsp;`t`&nbsp;&lt;&nbsp;`T.max`
 
-Each of these subclasses has also two calculated parameters:
+Each of these subclasses also has two calculated parameters:
 
-* `signed`: `True` if the `min`&nbsp;&lt;&nbsp;0, `False` otherwise
+* `signed`: `True` if `min`&nbsp;&lt;&nbsp;0, `False` otherwise
 * `packed_size`:  the minimal number of bytes required to represent the full range of values of the subclass.
 
 Instantiation of these subclasses is delegated to the Python `int` class.
