@@ -12,7 +12,7 @@ If `T` is one of these subclasses, and `t` is an instance of `T`, then
 Each of these subclasses also has two calculated parameters:
 
 * `signed`: `True` if `min`&nbsp;&lt;&nbsp;0, `False` otherwise
-* `packed_size`:  the minimal number of bytes required to represent the full range of values of the subclass.
+* `packed_size`:  the minimum number of bytes required to represent the full range of values of the subclass.
 
 Instantiation of these subclasses is delegated to the Python `int` class.
 The constraint on the value of the instance is checked after the instance has been created.
