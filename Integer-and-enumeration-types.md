@@ -30,13 +30,23 @@ the resulting value is 0, just as it is for Python `int`s.
 It must be subclassed with a series of enumeration-identifiers with their corresponding `Integer` values,
 as in:
 
-    class Colors(Enumeration):
-        RED = 2
-        YELLOW = 3
-        BLUE = 5
+    >>> class Colors(Enumeration):
+    ...     RED = 2
+    ...     YELLOW = 3
+    ...     BLUE = 5
 
 The instances of an enumeration are singletons, i.e. both `Colors.RED` and `Colors(2)` result in the same object.
-This allows for identity comparison between enumeration values.
+This allows for identity comparison between enumeration values:
+
+    >>> Colors.RED is Colors(2)
+    True
+
+To allow programmatic access to enumeration values (e.g. when the name of the enumeration identifier
+is provided dynamically), the enumeration values can also be retrieved via indexing:
+
+    >>> name = 'RED'
+    >>> Colors[name] is Colors.RED
+    True
 
 Note that, because `Enumeration` is a subclass of `Integer`,
 `Enumeration` also has the `min`, `max`, `signed`, and `packed_size` attributes.
@@ -54,8 +64,10 @@ and they are not related to the superclass `Integer.min` and `Integer.max` attri
 Because the range of enumeration values does not necessarily include the value 0,
 the result of an instantiation without arguments returns the first defined enumeration value:
 
-    Colors() is Colors.RED
-    Shadow() is Shadow.min
+    >>> Colors() is Colors.RED
+    True
+    >>> Shadow() is Shadow.min
+    True
 
 The XDR standard allows identifiers that match Python keywords.
 By convention, such identifiers are converted to attribute names
