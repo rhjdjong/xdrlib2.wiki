@@ -166,11 +166,15 @@ _q_&#8239;=&#8239;int(log<sub>2</sub>_n_&#8239;&minus;&#8239;log<sub>2</sub>_d_)
 
 Since we don't want to use floating point calculations, we approximate the log<sub>2</sub>
 values by taking the `bit_length()` of the values.
-The `bit_length()` is the smallest integer strictly greater than the log<sub>2</sub> value.
-By taking the difference between the bit_lengths of the numerator and the denominator,
-and subtracting 1 to account for the fact that the decimal part of the log<sub>2</sub>_n_
-can be greater than the decimal part of log<sub>2</sub>_d_, we get a first approximation of _q_.
-We then check if the condition holds, and if not, increment _q_.
+The `bit_length()` is the smallest integer strictly greater than the log<sub>2</sub> value,
+and the log<sub>2</sub> value is greater than or equal to `bit_length() - 1` (because the value must begin with a 1-bit). In other words (writing bits&#8239;_v_ for `v.bit_length()`), bits&#8239;_v_&nbsp;&minus;&nbsp;1&nbsp;&le;&nbsp;log<sub>2</sub>&#8239;_v_&nbsp;&lt;&nbsp;bits&#8239;_v_.
+
+Taking _q_ outside the inequalities, we get:
+* _q_&nbsp;&le;&nbsp;log<sub>2</sub>&#8239;_n_&nbsp;&minus;&nbsp;log<sub>2</sub>&#8239;_d_&nbsp;&lt;bits&#8239;_n_&nbsp;&minus;bits&#8239;_d_&nbsp;&plus;&nbsp;1
+* _q_&nbsp;&gt;&nbsp;log<sub>2</sub>&#8239;_n_&nbsp;&minus;&nbsp;log<sub>2</sub>&#8239;_d_&nbsp;&minus;&nbsp;1&nbsp;&ge;&nbsp;bits&#8239;_n_&nbsp;&minus;bits&#8239;_d_&nbsp;&minus;&nbsp;1 
+
+Writing _b_ for bits&#8239;_n_&nbsp;&minus;&nbsp;bits&#8239;_d_, we get that either _q_&nbsp;&equals;&nbsp;_b_ or _q_&nbsp;&equals;&nbsp;_b_&minus;1.
+It is now simply a matter of programmatically checking for which value the original condition is true.
 
 Having the value of _q_ available allows us to calculate _f_.
 But due to the fact that we only have _F_ bits available for the integer _f_,

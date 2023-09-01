@@ -3,21 +3,18 @@
 `Integer`, `UnsignedInteger`, `Hyper`, and `UnsignedHyper `are subclasses of the abstract `XdrInteger` class.
 Each of these subclasses has two explicit parameters that are supplied with the subclass creation:
 
-* `min`: the lower bound for values allowed for this subclass (inclusive)
-* `max`: the upper bound for values allowed for this subclass (exclusive)
+* `bits`: the number of bits required for values of this subclass;
+* `signed`: a boolean flag indicating if the subclass supports signed values.
 
-If `T` is one of these subclasses, and `t` is an instance of `T`, then
-`T.min`&nbsp;&le;&nbsp;`t`&nbsp;&lt;&nbsp;`T.max`
+These parameters are stored as attributes in the subclass.
 
-Each of these subclasses also has two calculated parameters:
-
-* `signed`: `True` if `min`&nbsp;&lt;&nbsp;0, `False` otherwise
-* `packed_size`:  the minimum number of bytes required to represent the full range of values of the subclass.
+If `T` is one of these subclasses with value `b` for `T.bits`, and `t` is an instance of `T`, then
+* If `T.signed` is `True`, then &minus;2<sup>b&minus;1</sup>&nbsp;&le;&nbsp;t&nbsp;&lt;&nbsp;2<sup>b&minus;1</sup>;
+* If `T.signed` is `False`, then 0&nbsp;&le;&nbsp;t&nbsp;&lt;&nbsp;2<sup>b</sup>.
 
 Instantiation of these subclasses is delegated to the Python `int` class.
 The constraint on the value of the instance is checked after the instance has been created.
-If the constraint is not satisfied (i.e. the value is outside the range `min` to `max`),
-then an `OverflowError` exception is raised.
+If the constraint is not satisfied then a `ValueError` exception is raised.
 Any other exceptions on instantiation are raised by the Python `int` class.
 
 When no arguments are provided when one of these subclasses is instantiated,
@@ -59,25 +56,25 @@ is provided dynamically), the enumeration values can also be retrieved via index
     True
 
 Note that because `Enumeration` is a subclass of `Integer`,
-each `Enumeration` subclass also has the `min`, `max`, `signed`, and `packed_size` attributes.
+each `Enumeration` subclass also has the `signed`, and `bits` attributes.
 These are normal integer values, not singletons like `Colors.RED`.
 Also note that an Enumeration subclass can define enumeration-identifiers that shadow
 these attributes inherited from `Integer`:
 
     class Shadow(Enumeration):
-        min = 1
-        max = -5
+        bits = 1
+        signed = -5
 
-`Shadow.min` and `Shadow.max` are singleton `Shadow` instances with the values 1 and -5 respectively,
-and they are not related to the superclass `Integer.min` and `Integer.max` attributes.
+`Shadow.bits` and `Shadow.signed` are singleton `Shadow` instances with the values 1 and -5 respectively,
+and they are not related to the superclass `Integer.bits` and `Integer.signed` attributes.
 
 Because the range of enumeration values does not necessarily include the value 0,
-the result of an instantiation without arguments returns the first defined enumeration value:
+instantiation without arguments is not allowed:
 
-    >>> Colors() is Colors.RED
-    True
-    >>> Shadow() is Shadow.min
-    True
+    >>> Colors()
+    Traceback (most recent call last):
+    ...
+    TypeError: Colors.__init__() missing 1 required positional argument...
 
 The XDR standard allows identifiers that match Python keywords.
 By convention, such identifiers are converted to attribute names
